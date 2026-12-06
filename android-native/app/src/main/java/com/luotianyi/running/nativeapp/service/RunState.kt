@@ -4,6 +4,7 @@ import com.luotianyi.running.nativeapp.data.WorkoutEntity
 import com.luotianyi.running.nativeapp.domain.TrainingState
 data class RunState(
     val sessionId:String="",
+    val calculatingTempo:Boolean=false,
     val recoveryError:String="",val playedPlaylistSaved:Boolean=false,
     val training:TrainingState=TrainingState(),val gpsMeters:Double=0.0,val steps:Long=0,val accuracy:Double?=null,
     val pace:Double?=null,val gpsFresh:Boolean=false,val liveEstimatedMeters:Double=0.0,

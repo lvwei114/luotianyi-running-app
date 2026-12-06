@@ -1,16 +1,22 @@
 # 洛天依陪跑 · Android 原生版
 
+**开发基线：`1.1.2-ui-test`（versionCode 14）**。2026-11-15 的修复版已在本地打包，未作为 GitHub Release 发布。构建产物不纳入源码仓库。
+
+> 相对 `v1.0.0` 发布版：最大节拍支持手动设定（60–220 BPM，默认170）或根据最近五次有效跑步的主体步频计算，增加“提高步频训练”开关（基础值×1.05，只加成一次）。热身从上限减10平滑升至上限，主体稳定、放松淡出；精简弹窗、每日计划与打卡页面，更新打卡图标。移除心率驱动提速和语音分类试听，保留79条语音及自动字幕。以下v1.0.0说明为历史发布记录。
+
+> Bug 修复：自动节拍计算期间立即显示准备状态并可取消；设置页增加“备份与恢复”，原生备份使用整数毫秒保存并兼容旧浮点秒备份；修正音频导入结果提示和单点心率图位置。开跑继续不自动播放内置歌单，便于使用外置播放器；内置音乐请主动点播放。
+
 基于 [Cory 的洛天依陪跑](https://github.com/w8888-hh/luotianyi-running-app) 重写的 Android 原生版。原生版作者：**绿卫**；原项目作者：**Cory**。
 
 使用 Kotlin、Jetpack Compose、Room、DataStore 和 Media3。源码位于 fork 的 `android-native/`，支持 Android 8.0（API 26）及以上。
 
-**当前版本：v1.0.0** · `1.0.0` · versionCode 10
+## 历史发布基线：v1.0.0（versionCode 10）
 
 v1.0.0 将定时跑整合进首页跑法选择，新增连续跑步状态图标和每 5 天的祝贺弹窗，优化图标清晰度并更换应用图标。保留全部 59 条本地语音、字幕、分类试听和连续四阶段 BPM 曲线。
 
 [下载 APK](https://github.com/lvwei114/luotianyi-running-app/releases/tag/v1.0.0) · [更新说明](docs/v1.0.0更新说明.md) · [已发布版本](https://github.com/lvwei114/luotianyi-running-app/releases) · [功能清单](docs/功能迁移清单.md) · [fork 首页](https://github.com/lvwei114/luotianyi-running-app)
 
-## 功能
+### v1.0.0 功能
 
 - 引导跑、心率跟随跑、自定义 60–220 BPM 和 5–60 分钟定时跑，暂停不计时；引导跑和定时跑使用连续的四阶段 BPM 曲线。
 - 独立跑步界面显示距离、实时配速和运动时间，支持收起、返回、暂停、恢复和保存记录。
@@ -23,15 +29,17 @@ v1.0.0 将定时跑整合进首页跑法选择，新增连续跑步状态图标�
 - 内置图库、自选图片与头像，完整／简洁／省电效果档位，蓝色强调色 `#66CCFF`。
 - 前台运动服务、中断训练恢复和保存失败重试；记录和设置保存在本机。v0.1.6 已移除设置页的数据保存与迁移入口。
 
-## 预览
+### v1.0.0 预览
 
-以下为当前 v1.0.0 重新渲染的 Compose 原生界面，训练记录与连续天数为示例数据。
+以下为 v1.0.0 重新渲染的 Compose 原生界面，训练记录与连续天数为示例数据。
 
 | 首页 | 定时跑 | 运动界面 |
 | --- | --- | --- |
 | <img src="docs/images/v1.0.0/streak-icon3.png" width="250"> | <img src="docs/images/v1.0.0/home-timed-integrated.png" width="250"> | <img src="docs/images/v1.0.0/workout-moving-small.png" width="250"> |
 
 [更多截图](docs/images/v1.0.0/) · [60 秒介绍视频](https://github.com/lvwei114/luotianyi-running-app/releases/download/v1.0.0/Luotianyi-Running-v1.0.0-intro.mp4)
+
+开发版变更见 [UI 整合](docs/UI-INTEGRATION-1.1.0-test.md)、[1.1.2 界面修复](docs/UI-FIX-1.1.2-test.md) 和 [11 月 15 日复核](docs/bugs复核与修复-20261115.md)。[离线预览工具](tools/ui-preview/README.md) 可从当前源码重新生成预览。
 
 ## 构建
 

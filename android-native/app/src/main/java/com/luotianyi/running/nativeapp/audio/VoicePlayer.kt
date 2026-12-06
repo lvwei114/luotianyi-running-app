@@ -12,7 +12,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import com.luotianyi.running.nativeapp.domain.*
 
-class VoicePlayer(private val context:Context,private val duck:(Boolean)->Unit) {
+class VoicePlayer(private val context:Context,private val canPlay:()->Boolean={true},private val duck:(Boolean)->Unit) {
     private val handler=Handler(Looper.getMainLooper())
     private val queue=VoiceQueue()
     private val caption=MutableStateFlow("");val subtitle=caption.asStateFlow()
@@ -41,12 +41,13 @@ class VoicePlayer(private val context:Context,private val duck:(Boolean)->Unit) 
         if(result==VoiceQueue.Result.INTERRUPT)stopPlayback()
         next();return true
     }
-    fun preview(line:VoiceLine) {cancel();speak(line,VoicePriority.CONTROL)}
     fun cancel() {queue.clear();stopPlayback();duck(false)}
     private fun stopPlayback() {token++;player?.release();player=null;tts?.stop();caption.value="";currentId.value=""}
     private fun next() {
         val line=queue.next(SystemClock.elapsedRealtime())?.line ?: return
-        val generation=++token;duck(true)
+        val generation=++token
+        if(volume<=0f || !canPlay()) {showCaption();handler.postDelayed({if(generation==token)done()},3500);return}
+        duck(true)
         try {
             val media=MediaPlayer();player=media
             media.setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())

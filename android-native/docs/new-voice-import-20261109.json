@@ -1,0 +1,142 @@
+[
+  {
+    "id": "q_cheer_01",
+    "category": "CHEER",
+    "text": "把杂乱的心事都抛在身后吧，只管感受每一步的轻松自在。",
+    "source": "把杂乱的心事都抛在身后吧，只管感受每一步的轻松自在。.wav",
+    "durationSeconds": 5.34
+  },
+  {
+    "id": "q_cheer_02",
+    "category": "CHEER",
+    "text": "踩着落地的每一下声响，把心情也跟着晃得轻盈起来吧。",
+    "source": "踩着落地的每一下声响，把心情也跟着晃得轻盈起来吧。.wav",
+    "durationSeconds": 4.9
+  },
+  {
+    "id": "q_cheer_03",
+    "category": "CHEER",
+    "text": "觉得累了就把步子放小一点，无论怎样调节，天依都在这里。",
+    "source": "觉得累了就把步子放小一点，无论怎样调节，天依都在这里。.wav",
+    "durationSeconds": 5.98
+  },
+  {
+    "id": "q_cheer_04",
+    "category": "CHEER",
+    "text": "路上有天依的声音陪着你，这段路途就不会觉得冷清啦。",
+    "source": "路上有天依的声音陪着你，这段路途就不会觉得冷清啦。.wav",
+    "durationSeconds": 5.74
+  },
+  {
+    "id": "q_cheer_05",
+    "category": "CHEER",
+    "text": "哪怕只是平常的迈步，认真对待的你也是闪闪发光的哦。",
+    "source": "哪怕只是平常的迈步，认真对待的你也是闪闪发光的哦。.wav",
+    "durationSeconds": 4.9
+  },
+  {
+    "id": "q_cheer_06",
+    "category": "CHEER",
+    "text": "跑完之后要是能吃上一碗热气腾腾的小笼包，该多幸福呀。",
+    "source": "跑完之后要是能吃上一碗热气腾腾的小笼包，该多幸福呀。.wav",
+    "durationSeconds": 6.02
+  },
+  {
+    "id": "q_cheer_07",
+    "category": "CHEER",
+    "text": "如果想放慢步调也没关系，按你舒服的方式跑，都很棒。",
+    "source": "如果想放慢步调也没关系，按你舒服的方式跑，都很棒。.wav",
+    "durationSeconds": 5.74
+  },
+  {
+    "id": "q_cheer_08",
+    "category": "CHEER",
+    "text": "一步一步往前迈进，天依会一直在这里为你加油打气的。",
+    "source": "一步一步往前迈进，天依会一直在这里为你加油打气的。.wav",
+    "durationSeconds": 4.82
+  },
+  {
+    "id": "q_cheer_09",
+    "category": "CHEER",
+    "text": "只要还在向前迈步就好，天依在身边陪着你，慢慢跑。",
+    "source": "只要还在向前迈步就好，天依在身边陪着你，慢慢跑。.wav",
+    "durationSeconds": 5.1
+  },
+  {
+    "id": "q_opening_01",
+    "category": "OPENING",
+    "text": "迈出第一步就好啦，放轻松，天依会一直跟在你的身边哦。",
+    "source": "迈出第一步就好啦，放轻松，天依会一直跟在你的身边哦。.wav",
+    "durationSeconds": 5.1
+  },
+  {
+    "id": "q_opening_02",
+    "category": "OPENING",
+    "text": "跑步已经开始记录了，不用着急，按你最习惯的方式慢慢来。",
+    "source": "跑步已经开始记录了，不用着急，按你最习惯的方式慢慢来。.wav",
+    "durationSeconds": 5.46
+  },
+  {
+    "id": "q_warmup_01",
+    "category": "WARMUP",
+    "text": "我们先从轻柔的热身开始，让整个人放松下来，顺顺当当地起步。",
+    "source": "我们先从轻柔的热身开始，让整个人放松下来，顺顺当当地起步。.wav",
+    "durationSeconds": 5.62
+  },
+  {
+    "id": "q_warmup_02",
+    "category": "WARMUP",
+    "text": "现在是热身时间哦，先轻缓地活动开，给身体一点适应的时间吧。",
+    "source": "现在是热身时间哦，先轻缓地活动开，给身体一点适应的时间吧。.wav",
+    "durationSeconds": 5.86
+  },
+  {
+    "id": "q_main_01",
+    "category": "MAIN",
+    "text": "主训练开始啦，按着你习惯的步子来，天依会一直陪着你的。",
+    "source": "主训练开始啦，按着你习惯的步子来，天依会一直陪着你的。.wav",
+    "durationSeconds": 5.22
+  },
+  {
+    "id": "q_halfway_01",
+    "category": "HALFWAY",
+    "text": "不知不觉已经跑完一半啦，继续保持现在的节奏吧。",
+    "source": "不知不觉已经跑完一半啦，继续保持现在的节奏吧。.wav",
+    "durationSeconds": 4.5
+  },
+  {
+    "id": "q_near_goal_01",
+    "category": "NEAR_GOAL",
+    "text": "距离今天的目标已经很近啦，保持节奏，天依和你一起跑向终点呀。",
+    "source": "距离今天的目标已经很近啦，保持节奏，天依和你一起跑向终点呀。.wav",
+    "durationSeconds": 6.02
+  },
+  {
+    "id": "q_pause_01",
+    "category": "PAUSE",
+    "text": "跑步暂停啦，停下来多歇一会儿，想休息多久天依都会陪着你。",
+    "source": "跑步暂停啦，停下来多歇一会儿，想休息多久天依都会陪着你。.wav",
+    "durationSeconds": 6.1
+  },
+  {
+    "id": "q_resume_01",
+    "category": "RESUME",
+    "text": "休息好了吗？那我们就继续出发，天依随时都在这里哦。",
+    "source": "休息好了吗？那我们就继续出发，天依随时都在这里哦。.wav",
+    "durationSeconds": 5.06
+  },
+  {
+    "id": "q_finish_01",
+    "category": "FINISH",
+    "text": "本次跑步顺利完成啦！辛苦了，停下来好好休息一下吧。",
+    "source": "本次跑步顺利完成啦！辛苦了，停下来好好休息一下吧。.wav",
+    "durationSeconds": 5.46
+  },
+  {
+    "id": "q_saved_01",
+    "category": "SAVED",
+    "text": "今天的记录已经妥善保存好啦，谢谢你今天愿意和天依一起跑",
+    "source": "今天的记录已经妥善保存好啦，谢谢你今天愿意和天依一起跑.wav",
+    "durationSeconds": 6.46
+  }
+]

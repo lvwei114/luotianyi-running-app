@@ -12,6 +12,47 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk=[28],application=Application::class)
 class RepositoryIntegrationTest {
+    @Test fun boostedSettingsPersistTheBaseWithoutReapplyingFivePercent()=runBlocking {
+        val repository=SettingsRepository(RuntimeEnvironment.getApplication())
+        repository.update {it.copy(maxBpm=170,tempoMode="auto",autoBaseBpm=160.0,autoHistoryKey="same-samples",cadenceBoost=true)}
+        val raw=repository.exportJson();repository.restoreJson(raw)
+        val restored=repository.settings.first()
+        assertEquals(170,restored.maxBpm);assertEquals(160.0,restored.autoBaseBpm!!,0.0)
+        assertEquals("auto",restored.tempoMode);assertEquals("same-samples",restored.autoHistoryKey)
+        assertTrue(restored.cadenceBoost);assertEquals(168,restored.trainingMaxBpm)
+        repository.restoreJson("{}");assertEquals("manual",repository.settings.first().tempoMode);assertFalse(repository.settings.first().cadenceBoost)
+    }
+    @Test fun mainCadenceSurvivesCheckpointAndDatabaseAndCanBeExcluded()=runBlocking {
+        val context=RuntimeEnvironment.getApplication();val db=Room.inMemoryDatabaseBuilder(context,AppDatabase::class.java).build()
+        val sample=CadenceRecord(1700,600_000,20)
+        val w=WorkoutEntity("cadence",1000,601000,"FOLLOW",null,600_000,0.0,1700,0.0,0,cadenceJson=sample.json())
+        val checkpoint=SessionCheckpoint(context)
+        try {
+            checkpoint.write(w,emptyList());assertEquals(w,checkpoint.read()!!.first);checkpoint.clear()
+            val repository=WorkoutRepository(db);repository.save(w,emptyList())
+            assertEquals(sample,repository.workouts.first().single().cadenceRecord())
+            db.workouts().updateCadence(w.id,sample.copy(excluded=true).json())
+            assertTrue(repository.workouts.first().single().cadenceRecord()!!.excluded)
+            assertThrows(IllegalArgumentException::class.java) {runBlocking {repository.save(w.copy(id="invalid",cadenceJson=sample.copy(steps=9999).json()),emptyList())}}
+            Unit
+        } finally {db.close()}
+    }
+    @Test fun maximumTempoPersistsAndBackupsRemainCompatible()=runBlocking {
+        val context=RuntimeEnvironment.getApplication();val repository=SettingsRepository(context)
+        repository.restoreJson("""{"customBpm":185}""")
+        assertEquals(170,repository.settings.first().maxBpm)
+        repository.update {it.copy(maxBpm=180)}
+        val exported=repository.exportJson()
+        assertEquals(180,SettingsRepository(context).settings.first().maxBpm)
+        repository.restoreJson("""{"maxBpm":999}""")
+        assertEquals(220,repository.settings.first().maxBpm)
+        repository.restoreJson("""{"maxBpm":10}""")
+        assertEquals(60,repository.settings.first().maxBpm)
+        repository.restoreJson(exported)
+        val restored=repository.settings.first()
+        assertEquals(180,restored.maxBpm);assertEquals(170,restored.warmupBpm)
+        assertEquals(185,restored.customBpm)
+    }
     @Test fun workoutRetryAndCascadeDeletionAreTransactional()=runBlocking {
         val db=Room.inMemoryDatabaseBuilder(RuntimeEnvironment.getApplication(),AppDatabase::class.java).build()
         try {

@@ -20,6 +20,55 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk=[28])
 class RunServiceRegressionTest {
+    @Test fun restoredInternalPlaylistStaysPausedWhenStartingWorkoutToRespectExternalPlayer() {
+        val app=RuntimeEnvironment.getApplication() as RunningApplication
+        shadowOf(app).grantPermissions("${app.packageName}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION")
+        app.recovering.value=false;app.runState.value=RunState()
+        val file=java.io.File(app.filesDir,"restored-song.wav")
+        app.assets.open("voices/jiayou.wav").use {source->file.outputStream().use {source.copyTo(it)}}
+        app.music.setQueue(listOf(com.luotianyi.running.nativeapp.data.SongEntity("restored","示例歌曲","",file.absolutePath,1000,null)))
+        val controller=Robolectric.buildService(RunService::class.java,Intent(app,RunService::class.java).setAction("START").putExtra("mode","CUSTOM")).create()
+        try {
+            controller.startCommand(0,1)
+            controller.get().onStartCommand(Intent(app,RunService::class.java).setAction("SKIP").putExtra("sessionId",app.runState.value.sessionId),0,2)
+            assertEquals(com.luotianyi.running.nativeapp.domain.RunPhase.RUNNING,app.runState.value.training.phase)
+            assertFalse(app.music.player.playWhenReady)
+        } finally {app.voice.cancel();controller.destroy()}
+    }
+    @Test fun externalMusicFocusChangesAndUnpluggingNeverPauseWorkout() {
+        val app=RuntimeEnvironment.getApplication() as RunningApplication
+        shadowOf(app).grantPermissions(Manifest.permission.ACCESS_FINE_LOCATION,"${app.packageName}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION")
+        app.recovering.value=false;app.runState.value=RunState()
+        val manager=app.getSystemService(android.media.AudioManager::class.java)
+        val controller=Robolectric.buildService(RunService::class.java,Intent(app,RunService::class.java).setAction("START").putExtra("mode","TIMED")).create()
+        fun command(action:String)=controller.get().onStartCommand(Intent(app,RunService::class.java).setAction(action).putExtra("sessionId",app.runState.value.sessionId),0,2)
+        fun movingFix(meters:Double) {
+            org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofSeconds(1))
+            controller.get().onLocationChanged(Location(LocationManager.GPS_PROVIDER).apply {
+                latitude=0.0;longitude=meters/111195;accuracy=5f;speed=2.5f
+                elapsedRealtimeNanos=SystemClock.elapsedRealtimeNanos();time=System.currentTimeMillis()
+            })
+        }
+        try {
+            // Even denied audio focus cannot prevent starting or resuming a workout.
+            shadowOf(manager).setNextFocusRequestResponse(android.media.AudioManager.AUDIOFOCUS_REQUEST_FAILED)
+            controller.startCommand(0,1);command("SKIP")
+            assertEquals(com.luotianyi.running.nativeapp.domain.RunPhase.RUNNING,app.runState.value.training.phase)
+            repeat(7) {movingFix(it*2.5)}
+            val before=app.runState.value
+            for(event in listOf(android.media.AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK,android.media.AudioManager.AUDIOFOCUS_LOSS_TRANSIENT,android.media.AudioManager.AUDIOFOCUS_LOSS)) {
+                app.audioFocus.onFocusChange(event);movingFix(17.5+(event+4)*2.5)
+                assertEquals(com.luotianyi.running.nativeapp.domain.RunPhase.RUNNING,app.runState.value.training.phase)
+            }
+            app.sendBroadcast(Intent(android.media.AudioManager.ACTION_AUDIO_BECOMING_NOISY));shadowOf(Looper.getMainLooper()).idle()
+            movingFix(30.0)
+            assertEquals(com.luotianyi.running.nativeapp.domain.RunPhase.RUNNING,app.runState.value.training.phase)
+            assertTrue(app.runState.value.training.elapsedMs>before.training.elapsedMs)
+            assertTrue(app.runState.value.gpsMeters>before.gpsMeters)
+            command("PAUSE");command("RESUME")
+            assertEquals(com.luotianyi.running.nativeapp.domain.RunPhase.RUNNING,app.runState.value.training.phase)
+        } finally {app.voice.cancel();controller.destroy()}
+    }
     @Test fun livePaceNeedsGpsMovementAndClearsOnStopPauseAndDisabledProvider() {
         val app=RuntimeEnvironment.getApplication() as RunningApplication
         shadowOf(app).grantPermissions(Manifest.permission.ACCESS_FINE_LOCATION,"${app.packageName}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION")
@@ -49,6 +98,13 @@ class RunServiceRegressionTest {
             assertNotNull(app.runState.value.pace)
             controller.get().onProviderDisabled(LocationManager.GPS_PROVIDER);assertNull(app.runState.value.pace)
         } finally {controller.destroy()}
+    }
+    @Test fun legacySmartMusicSettingsMigrateToShuffleWithoutHeartRateMatching() {
+        val app=RuntimeEnvironment.getApplication() as RunningApplication
+        app.music.updateSettings(com.luotianyi.running.nativeapp.data.AppSettings(musicMode="smart"))
+        assertEquals("shuffle",app.music.state.value.mode)
+        app.music.updateSettings(com.luotianyi.running.nativeapp.data.AppSettings(musicMode="order"))
+        assertEquals("order",app.music.state.value.mode)
     }
     @Test fun successfulMusicPlaybackClearsPreviousError() {
         val app=RuntimeEnvironment.getApplication() as RunningApplication

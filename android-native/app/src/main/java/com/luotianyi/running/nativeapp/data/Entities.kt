@@ -17,6 +17,8 @@ data class WorkoutEntity(
     val totalSteps: Long,
     val gpsStepMeters: Double,
     val gpsSteps: Long,
+    val segmentsJson: String? = null,
+    val cadenceJson: String? = null,
 )
 
 @Entity(

@@ -19,14 +19,14 @@ import kotlinx.coroutines.flow.*
 class RunningApplication : Application() {
     val scope=CoroutineScope(SupervisorJob()+Dispatchers.Main.immediate)
     val database: AppDatabase by lazy {
-        Room.databaseBuilder(this, AppDatabase::class.java, "luotianyi.db").build()
+        Room.databaseBuilder(this, AppDatabase::class.java, "luotianyi.db").addMigrations(AppDatabase.MIGRATION_1_2,AppDatabase.MIGRATION_2_3).build()
     }
     val settingsRepository by lazy { SettingsRepository(this) }
     val workoutRepository by lazy { WorkoutRepository(database) }
     val musicRepository by lazy { MusicRepository(this,database) }
     val audioFocus by lazy { AudioFocusOwner(this) }
     val music by lazy { MusicManager(this) }
-    val voice by lazy { VoicePlayer(this) {playing -> music.duck(playing);audioFocus.voiceActive=playing;if(playing)audioFocus.acquire() else audioFocus.releaseIfIdle()} }
+    val voice by lazy { VoicePlayer(this, {audioFocus.acquireTransient()}) {playing -> music.duck(playing);audioFocus.voiceActive=playing;if(!playing)audioFocus.releaseIfIdle()} }
     val heartRate by lazy { HeartRateClient(this) }
     val checkpoint by lazy { SessionCheckpoint(this) }
     val runState=MutableStateFlow(RunState())

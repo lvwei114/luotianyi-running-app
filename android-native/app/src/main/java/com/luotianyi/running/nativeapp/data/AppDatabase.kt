@@ -25,6 +25,9 @@ interface WorkoutDao {
 
     @Query("DELETE FROM workouts WHERE id = :id")
     suspend fun delete(id: String)
+
+    @Query("UPDATE workouts SET cadenceJson = :json WHERE id = :id")
+    suspend fun updateCadence(id:String,json:String)
 }
 
 @Dao
@@ -52,10 +55,18 @@ interface MusicDao {
 
 @Database(
     entities = [WorkoutEntity::class, HeartRateSampleEntity::class, SongEntity::class, PlaylistEntity::class, PlaylistSongEntity::class],
-    version = 1,
+    version = 3,
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
+    companion object {
+        val MIGRATION_1_2 = object : androidx.room.migration.Migration(1,2) {
+            override fun migrate(db:androidx.sqlite.db.SupportSQLiteDatabase) { db.execSQL("ALTER TABLE workouts ADD COLUMN segmentsJson TEXT") }
+        }
+        val MIGRATION_2_3 = object : androidx.room.migration.Migration(2,3) {
+            override fun migrate(db:androidx.sqlite.db.SupportSQLiteDatabase) {db.execSQL("ALTER TABLE workouts ADD COLUMN cadenceJson TEXT")}
+        }
+    }
     abstract fun workouts(): WorkoutDao
     abstract fun music(): MusicDao
 }

@@ -43,10 +43,10 @@ import kotlin.math.sin
     AnimatedVisibility(visible=text.isNotBlank(),modifier=modifier.fillMaxWidth(.88f),
         enter=fadeIn(tween(if(tier==DisplayTier.LOW)0 else 300)),
         exit=fadeOut(tween(if(tier==DisplayTier.LOW)0 else 300))) {
-        Surface(shape=RoundedCornerShape(24.dp),color=Color.Black.copy(alpha=.72f),
+        Surface(shape=RoundedCornerShape(24.dp),color=Color.White.copy(alpha=.94f),
             modifier=Modifier.testTag("tianyi-toast").semantics {liveRegion=LiveRegionMode.Polite}) {
             Text("天依：${text.ifBlank {lastText}}",Modifier.padding(horizontal=16.dp,vertical=10.dp),
-                color=LuoBlue,style=MaterialTheme.typography.bodyMedium,textAlign=TextAlign.Center)
+                color=Color(0xFF253D50),style=MaterialTheme.typography.bodyMedium,textAlign=TextAlign.Center)
         }
     }
 }

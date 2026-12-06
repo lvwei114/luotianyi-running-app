@@ -17,13 +17,25 @@ import java.time.Duration
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk=[28], application=Application::class)
 class VoicePlayerTest {
+    @Test fun deniedAudioStillShowsCaptionAndCompletesWithoutStartingAPlayer() {
+        val voice=VoicePlayer(RuntimeEnvironment.getApplication(),canPlay={false}) {}
+        try {
+            voice.speak(VoiceCatalog.get("jiayou"))
+            assertEquals(VoiceCatalog.get("jiayou").text,voice.subtitle.value)
+            val player=VoicePlayer::class.java.getDeclaredField("player").apply {isAccessible=true}.get(voice)
+            assertNull(player)
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(5))
+            assertFalse(voice.isBusy)
+            assertEquals("",voice.subtitle.value)
+        } finally {voice.release()}
+    }
     private fun media(voice: VoicePlayer) = VoicePlayer::class.java.getDeclaredField("player").let {
         it.isAccessible=true; it.get(voice) as MediaPlayer
     }
     @Test fun everyAssetHasOneCanonicalCaptionAndCategory() {
         val app=RuntimeEnvironment.getApplication()
         val files=app.assets.list("voices")!!.filter {it.endsWith(".wav")}.map {it.removeSuffix(".wav")}.toSet()
-        assertEquals(59,files.size)
+        assertEquals(79,files.size)
         assertEquals(files,VoiceCatalog.all.map {it.id}.toSet())
         assertEquals(VoiceCatalog.all.size,VoiceCatalog.all.distinctBy {it.id}.size)
         VoiceCatalog.all.forEach {line->
@@ -34,6 +46,17 @@ class VoicePlayerTest {
             }
         }
         VoiceCategory.entries.forEach {assertTrue(VoiceCatalog.inCategory(it).isNotEmpty())}
+    }
+    @Test fun importedRecordingShowsItsFilenameCaptionWhenPlaybackStarts() {
+        ShadowMediaPlayer.setMediaInfoProvider {ShadowMediaPlayer.MediaInfo(6000,100)}
+        val voice=VoicePlayer(RuntimeEnvironment.getApplication()) {}
+        try {
+            voice.speak("q_opening_02", "不能覆盖文件名字幕")
+            assertEquals("", voice.subtitle.value)
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100))
+            assertEquals("跑步已经开始记录了，不用着急，按你最习惯的方式慢慢来。",voice.subtitle.value)
+            assertEquals("q_opening_02",voice.playingId.value)
+        } finally {voice.release();ShadowMediaPlayer.resetStaticState()}
     }
     @Test fun captionStartsWithPlaybackAndOldCallbacksCannotReplaceNewSpeech() {
         ShadowMediaPlayer.setMediaInfoProvider {ShadowMediaPlayer.MediaInfo(1000,100)}

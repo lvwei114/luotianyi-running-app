@@ -24,9 +24,12 @@ class WorkoutVoiceCoach(private val random: Random = Random.Default) {
     private var startChatPlayed = false
     private val recent = ArrayDeque<String>()
     private val usage = mutableMapOf<String, Int>()
+    private val progressNotices = mutableSetOf<Int>()
+    private var progressMode: RunMode? = null
 
     fun reset(state: TrainingState, settings: AppSettings) {
         recent.clear(); usage.clear(); timeNotices.clear()
+        progressNotices.clear(); progressMode = state.mode
         lastMode = null; lastStage = -1; startChatPlayed = false
         warned = false; recoverySince = null
         lastHeartNotice = -60_000L; nextLongNotice = 120 * 60_000L
@@ -38,11 +41,11 @@ class WorkoutVoiceCoach(private val random: Random = Random.Default) {
 
     fun opening() = CoachEmission(pick(VoiceCategory.OPENING), VoicePriority.CONTROL)
     fun beforeWater() = CoachEmission(pick(VoiceCategory.WATER_BEFORE), VoicePriority.REMINDER)
-    fun paused() = CoachEmission(VoiceCatalog.get("zanting"), VoicePriority.CONTROL)
+    fun paused() = CoachEmission(pick(VoiceCategory.PAUSE), VoicePriority.CONTROL)
     fun resumed(elapsed: Long): CoachEmission {
         quietUntil = elapsed + 12_000; scheduleCompanion(elapsed)
         recoverySince = null
-        return CoachEmission(VoiceCatalog.get("kaishi"), VoicePriority.CONTROL)
+        return CoachEmission(pick(VoiceCategory.RESUME), VoicePriority.CONTROL)
     }
 
     fun safetyStop(percent: Double, now: Long): CoachEmission {
@@ -65,10 +68,13 @@ class WorkoutVoiceCoach(private val random: Random = Random.Default) {
     fun endHint() = CoachEmission(pickLines(VoiceCatalog.inCategory(VoiceCategory.SKIP_COOLDOWN) + VoiceCatalog.get("chat_end_a")), VoicePriority.CONTROL)
 
     fun finish(settings: AppSettings): List<CoachEmission> = buildList {
-        add(CoachEmission(VoiceCatalog.get("jieshu"), VoicePriority.CONTROL))
+        add(CoachEmission(pick(VoiceCategory.FINISH), VoicePriority.CONTROL))
         if (settings.hydrationMinutes > 0) add(CoachEmission(pick(VoiceCategory.WATER_AFTER), VoicePriority.REMINDER, 90_000, true))
         if (settings.chatFrequency != "off") add(CoachEmission(pickIds(listOf("chat_end_b", "chat_end_c")), VoicePriority.COMPANION, 90_000, true))
     }
+
+    // Called only after persistence succeeds, never when finishing or saving fails.
+    fun saved() = CoachEmission(pick(VoiceCategory.SAVED), VoicePriority.REMINDER, 90_000, true)
 
     fun next(state: TrainingState, settings: AppSettings, hrPercent: Double?, voiceBusy: Boolean, now: Long = state.elapsedMs): CoachEmission? {
         if (state.phase != RunPhase.RUNNING) return null
@@ -90,18 +96,16 @@ class WorkoutVoiceCoach(private val random: Random = Random.Default) {
             // Do not urge acceleration during a heart-rate warning.
             if (hrPercent == null || hrPercent < 90 || !settings.safetyEnabled) {
                 val line = when (state.mode) {
+                    RunMode.DISTANCE -> when(state.stageIndex) {0->pick(VoiceCategory.WARMUP);1->pick(VoiceCategory.MAIN);3->pick(VoiceCategory.COOLDOWN);else->pickIds(listOf("henbang","maikaibu","jiayou"))}
+                    RunMode.TIMED -> when(state.stageIndex) {0->pick(VoiceCategory.WARMUP);1->pick(VoiceCategory.MAIN);3->pick(VoiceCategory.COOLDOWN);else->pickIds(listOf("henbang","maikaibu","jiayou"))}
                     RunMode.CUSTOM -> VoiceCatalog.get("maikaibu")
-                    RunMode.FOLLOW -> when (state.stageIndex) {
-                        0 -> pick(VoiceCategory.WARMUP)
-                        1 -> pick(VoiceCategory.BURN)
-                        else -> VoiceCatalog.get("maikaibu")
-                    }
-                    else -> pick(listOf(VoiceCategory.WARMUP, VoiceCategory.BURN, VoiceCategory.SPRINT, VoiceCategory.COOLDOWN)[state.stageIndex])
+                    else -> when(state.stageIndex) {0->pick(VoiceCategory.WARMUP);3->pick(VoiceCategory.COOLDOWN);else->pick(VoiceCategory.MAIN)}
                 }
                 return important(CoachEmission(line, VoicePriority.STAGE), elapsed)
             }
         }
         if (voiceBusy || elapsed < quietUntil) return null
+        progressNotice(state, settings, hrPercent)?.let { return important(it, elapsed) }
         if (settings.hydrationMinutes > 0 && elapsed >= nextWater) {
             nextWater = elapsed + waterInterval(settings)
             return important(CoachEmission(pick(VoiceCategory.WATER_DURING)), elapsed)
@@ -123,25 +127,41 @@ class WorkoutVoiceCoach(private val random: Random = Random.Default) {
         if (frequency == "off" || elapsed < nextCompanion || (settings.safetyEnabled && hrPercent != null && hrPercent >= 90)) return null
         scheduleCompanion(elapsed)
         val progress = if (state.totalMs > 0) elapsed.toDouble() / state.totalMs else null
-        val lastEffortEnding = state.mode in listOf(RunMode.GUIDE, RunMode.TIMED) && state.stageIndex == 2 &&
-            state.stageRemainingMs > 0 && state.stageRemainingMs <= minOf(90_000, (state.totalMs * .15).toLong())
-        val nearEnd = (progress != null && progress >= .8 && state.totalMs - elapsed <= 300_000) || lastEffortEnding
-        val intense = (state.mode in listOf(RunMode.GUIDE, RunMode.TIMED) && state.stageIndex == 2) ||
-            (state.mode == RunMode.FOLLOW && state.stageIndex == 3)
+        val nearEnd = state.stageName != "放松" && progress != null && progress >= .8 && state.totalMs - elapsed <= 300_000
         val early = if (progress != null) progress < .25 else elapsed < 180_000
         val line = when {
-            intense -> pickIds(if (nearEnd) listOf("jiayou", "henbang", "chongya", "zaiyici", "jianchi") else listOf("jiayou", "henbang", "maikaibu"))
+            state.goal!=null -> if(state.goal.section==WorkoutSection.COOLDOWN)pickIds(listOf("huxi","songjian","henbang","chat_end_a")) else companionIds(listOf("jiayou","henbang","maikaibu","songjian","chat_mid_a","chat_mid_b"))
             state.stageName == "放松" -> pickIds(listOf("huxi", "songjian", "henbang", "chat_end_a"))
-            nearEnd -> pickIds(listOf("jianchi", "zaiyici", "chongya", "huxi", "songjian"))
+            nearEnd -> companionIds(listOf("jiayou", "henbang", "maikaibu", "huxi", "songjian"))
             early && !startChatPlayed -> { startChatPlayed = true; pick(VoiceCategory.CHAT_START) }
-            early -> pickIds(listOf("jiayou", "huxi", "henbang", "songjian", "maikaibu"))
+            early -> companionIds(listOf("jiayou", "huxi", "henbang", "songjian", "maikaibu"))
             else -> when (random.nextInt(4)) {
-                0 -> pick(VoiceCategory.CHAT_CASUAL)
-                1, 2 -> pick(VoiceCategory.CHAT_MID)
-                else -> pickIds(listOf("jiayou", "huxi", "henbang", "songjian", "maikaibu"))
+                0 -> companionIds(VoiceCatalog.inCategory(VoiceCategory.CHAT_CASUAL).map { it.id })
+                1, 2 -> companionIds(VoiceCatalog.inCategory(VoiceCategory.CHAT_MID).map { it.id })
+                else -> companionIds(listOf("jiayou", "huxi", "henbang", "songjian", "maikaibu"))
             }
         }
         return CoachEmission(line, VoicePriority.COMPANION, 12_000)
+    }
+
+    private fun progressNotice(state: TrainingState, settings: AppSettings, hrPercent: Double?): CoachEmission? {
+        if (progressMode != state.mode) { progressMode = state.mode; progressNotices.clear() }
+        val goal = state.goal ?: return null
+        val ratio = run {
+            if (goal.section != WorkoutSection.MAIN) return null
+            when {
+                state.mode == RunMode.DISTANCE && state.targetMeters > 0 -> goal.mainMeters / state.targetMeters
+                state.mode == RunMode.TIMED && state.totalMs > 0 -> goal.mainMs.toDouble() / state.totalMs
+                else -> return null
+            }
+        }
+        if (!ratio.isFinite() || ratio >= 1) return null
+        // Never catch up with a stale halfway message after reaching the final tenth.
+        if (ratio >= .9) progressNotices.add(50)
+        if (settings.chatFrequency == "off" || (settings.safetyEnabled && hrPercent != null && hrPercent >= 90)) return null
+        val threshold = when { ratio >= .9 -> 90; ratio >= .5 -> 50; else -> return null }
+        if (!progressNotices.add(threshold)) return null
+        return CoachEmission(pick(if (threshold == 50) VoiceCategory.HALFWAY else VoiceCategory.NEAR_GOAL))
     }
 
     private fun heartNotice(now: Long, percent: Double?): CoachEmission? {
@@ -164,6 +184,8 @@ class WorkoutVoiceCoach(private val random: Random = Random.Default) {
     }
     private fun pick(category: VoiceCategory) = pickLines(VoiceCatalog.inCategory(category))
     private fun pickIds(ids: List<String>) = pickLines(ids.map(VoiceCatalog::get))
+    private fun companionIds(ids: List<String>) = pickLines(ids.map(VoiceCatalog::get) +
+        VoiceCatalog.inCategory(VoiceCategory.CHEER).filter { it.id.startsWith("q_cheer_") })
     private fun pickLines(lines: List<VoiceLine>): VoiceLine {
         val candidates = lines.filter { it.id !in recent }.ifEmpty { lines.filter { it.id != recent.lastOrNull() }.ifEmpty { lines } }
         val least = candidates.minOf { usage[it.id] ?: 0 }

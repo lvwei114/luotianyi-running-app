@@ -1,91 +1,98 @@
-洛天依陪跑（luotianyi-running-native）Bug 检查报告
-检查日期：2026-10-08
-检查范围：app/src/main 全部 34 个源文件 + 资源清单；compileDebugKotlin 与全部单元测试均通过，
-以下问题均为编译期与现有测试未覆盖的运行时逻辑 / 资源问题。
+洛天依陪跑（luotianyi-running-native）Bug 复审报告
+检查日期：2026-11-15
+检查方式：只读源码复审；未修改源码、未创建测试探针、未运行 Gradle 或测试。
+检查结果：确认 2 项新增/回归问题，4 项遗留问题。
 
 ================================================================
-一、实际 Bug（按严重程度排序）
+一、新增或回归问题
 ================================================================
 
-1. 心率警告语音文件缺失，会静默退化为系统 TTS
-   位置：service/RunService.kt:135
-   代码以语音 id "hr_warning" 调用 app.voice.speak(...)，但 assets/voices/ 目录下
-   不存在 hr_warning.wav。触发心率超标提醒时，VoicePlayer.next() 中
-   context.assets.openFd("voices/hr_warning.wav") 抛异常，被 catch 后走 TTS 回退，
-   导致这条提醒用系统合成音而不是天依语音，与其余所有提示音不一致。
-   建议：补上 hr_warning.wav 资源文件。
-   顺带发现：chat_*、hr_l1_a~hr_l3_b、hr_ok_*、time_60/90/long_*、warmup_*、
-   cooldown_*、skip_cooldown_*、start_a/b、water_b/c、water_before/after 等约 20 个
-   wav 从未被任何代码引用，属于无用资源，白白增加 APK 体积（这些文件在
-   app/build.gradle.kts 中被 noCompress "wav" 排除压缩，体积影响更大）。
+1. 开始训练不再自动播放音乐
+   严重程度：中
+   位置：service/RunService.kt:121-123；audio/AudioFocusOwner.kt:46
+   RunService.begin() 在正式开始时只设置 repeatWorkout、清空 playedIds，没有调用
+   app.music.play()。AudioFocusOwner.beginWorkout() 也只重置 unplugged 和 muted，
+   MusicPlaybackService 不会代替它自动开始播放。
+   因此，如果用户开跑前没有手动播放音乐，训练开始后音乐仍保持暂停，必须再手动
+   点击播放。项目文档仍写明“首次播放需要用户交互（点开始跑步即满足）”，当前行为
+   与该预期不符。
+   建议：在正式开始训练的统一路径中恢复音乐播放，并保留音频焦点申请失败时不阻断
+   训练的现有行为；补充“开跑前未播放音乐，开始训练后自动播放”的回归测试。
 
-2. GPS 预热阶段若系统定位未开启，整段训练都收不到定位
-   位置：service/RunService.kt:171
-   startMeasurements() 只在“开始测量那一刻 GPS provider 已启用”时才注册监听：
-       if (fine && locations?.isProviderEnabled(GPS_PROVIDER) == true)
-           locations?.requestLocationUpdates(...)
-   如果用户开跑时定位是关闭的，即使训练途中打开定位，onProviderEnabled 回调也不会
-   触发（根本没注册这个 listener，回调无从送达），本次训练全程无有效 GPS 距离。
-   建议：权限允许时无论如何都先 requestLocationUpdates，靠 onProviderDisabled /
-   onProviderEnabled 维护状态；或在 onProviderEnabled 里补注册。
-
-3. NativeMetronome 的 start/stop 竞态：节拍器可能在 RUNNING 状态下无声停摆
-   位置：audio/NativeMetronome.kt:15-33
-   stop() 只是把 @Volatile playing 置 false，再 worker?.join(300)。工作线程退出时的
-   finally 块会无条件执行 playing=false; track=null。
-   若在 join 超时后旧线程仍未真正结束（AudioTrack 阻塞写入未及时返回等），紧接着
-   start() 又把 playing 置 true 并起了新线程，旧线程随后跑的 finally 会把 playing
-   改回 false —— 新线程写完当前 PCM 缓冲就退出，节拍器停止发声但 UI/状态毫无提示。
-   触发场景：暂停后快速恢复训练。
-   建议：引入 generation/token 计数，线程 finally 只在 generation 仍属于自己时才
-   复位 playing 与 track。
-
-4. 检查点恢复失败会永久锁死训练入口，且没有丢弃记录的出口
-   位置：RunningApplication.kt:41-53、service/RunService.kt:57、ui/Screens.kt:39
-   recoverCheckpoint() 把检查点交给 WorkoutRepository.save()，而 save() 内有一串
-   require(...) 校验（gpsStepMeters 范围、TIMED 必填 timedMinutes 等）。
-   若检查点文件内容不合法（写盘时进程被杀留下的半新状态、字段异常），save 必然抛
-   IllegalArgumentException，于是 recoveryError 被设置；RunService.START 分支遇到
-   recoveryError 非空就 stopSelf()，UI 的“开始跑步”按钮也禁用。
-   而 retryRecovery() 重试读的是同一个文件，永远失败 —— 用户被彻底卡在无法开始新训练
-   的状态，界面上也没有“丢弃这条损坏记录”的选项。
-   建议：恢复失败时提供“放弃并清除检查点”操作，或 save 前先做字段清洗。
+2. 自动节拍模式存在准备状态空窗，界面看似没有响应
+   严重程度：低
+   位置：service/RunService.kt:60、65-74、106；ui/AppViewModel.kt:31、91-96；
+         ui/CloudScreens.kt:101
+   自动节拍模式需要先异步读取历史、计算推荐并写回设置。此期间服务内部 starting=true，
+   但 WorkoutMachine 仍未进入 PREPARING，app.runState 也还没有发布新会话。
+   AppUiState.busy 只检查 RUNNING、PAUSED、PREPARING 和 saving，不包含服务的 starting。
+   结果是首页“开始跑步”按钮仍然可用，跑步页面尚未打开，也没有等待提示；重复点击
+   产生的 START 命令则被 RunService 静默忽略。历史读取或设置写回较慢时，用户无法判断
+   是否已经开始，也无法从界面取消这段准备过程。
+   建议：把“正在计算自动节拍/准备训练”发布到共享 RunState，让按钮、导航和取消操作
+   使用同一状态；补充异步准备期间的 UI 测试。
 
 ================================================================
-二、次要问题
+二、仍然存在的遗留问题
 ================================================================
 
-5. 相同的错误/提示消息第二次不会再弹出
-   位置：RunningApplication.kt:33、ui/AppViewModel.kt:46
-   app.message 是 MutableStateFlow 且从不清空，StateFlow 对相同值不重复 emit。
-   第一次“运动操作失败：xxx”显示后，若同一错误再次发生（内容完全相同），
-   AppViewModel 的 collect 收不到新值，Snackbar 不再出现，用户以为没有再次失败。
+3. 原生备份的浮点秒转换可能让整批导入回滚
+   严重程度：高
+   位置：data/DataTransfer.kt:16-17、34；data/LegacyImport.kt:15-16；
+         data/WorkoutRepository.kt:21-25
+   导出时仍使用 elapsedMillis / 1000.0 和心率时间 / 1000.0，导入时再乘以 1000
+   并直接调用 toLong() 截断。二进制浮点误差可能使毫秒数少 1；此前已用
+   512002 ms -> 512001 ms 的实例实际复现，当前相关代码仍未修复。
+   对带 segmentsJson 的记录，三个分段之和仍等于原时长，但 WorkoutEntity.elapsedMillis
+   已少 1 ms，会触发分段总时长必须严格相等的校验。DataTransfer 又在一个 Room 事务中
+   导入所有记录，因此一条受影响记录失败会回滚整批记录及歌单关联。
+   建议：原生备份直接以整数毫秒导出和导入；如需兼容旧备份，应对旧浮点秒做明确、统一
+   的舍入，并增加带分段记录及非整秒时长的往返测试。
 
-6. 音乐错误提示是粘性的，之后正常播放也不消失
-   位置：audio/MusicManager.kt:33,39,53
-   mutable 中的 error（“部分音频缺失，请重新导入”“播放失败：xxx”“无法获得音频播放
-   权限”）只在 setQueue() 时整体重置。onPlayerError 置错后，后续 play()/next() 成功
-   也不清除；onIsPlayingChanged、onPlayerError 之外的路径同样不清。MiniPlayer 会一直
-   显示一条已经过时的错误。
+4. 备份和恢复功能没有用户可达入口
+   严重程度：中
+   位置：ui/AppViewModel.kt:178-179；ui/SettingsScreen.kt:50-75
+   AppViewModel 中仍有 export() 和 importBackup()，DataTransfer 也实现了相应逻辑，但
+   当前所有界面均未调用这两个方法，也没有创建备份或选择备份文件的 ActivityResult
+   启动器。设置页的“外观、设备与训练、声音、更多”等入口中同样没有备份选项。
+   因此用户无法使用已经实现的记录、歌单和设置备份/恢复功能。
+   建议：在设置页增加导出与恢复入口，并在恢复前复用现有训练和文件导入状态检查。
 
-7. 设置滑块在拖动过程中逐像素写 DataStore（写入风暴）
-   位置：ui/Screens.kt:42（customBpm）、ui/Screens.kt:71（StageRatios 占比）、
-   ui/SettingsScreen.kt:101（VolumeSlider）
-   onValueChange 里直接调用 vm.settings { ... }，一次拖动产生几十上百次 JSON 序列化 +
-   DataStore 磁盘写。应只在 onValueChangeFinished 提交，拖动期间仅更新本地 state。
+5. 音频全部导入失败时仍显示歌单保存成功
+   严重程度：低
+   位置：ui/AppViewModel.kt:134-147
+   MusicRepository.import() 会收集每个文件的失败并返回成功列表。当所有文件均失败时，
+   lastImported 为空，代码会跳过 savePlaylist()，但随后仍无条件显示
+   “导入完成，歌单已保存”。即使页面同时列出失败明细，最终结果仍与实际操作不符。
+   建议：根据 successful、failures 和实际保存结果分别显示“全部失败”“部分成功”或
+   “保存成功”，空列表时不得宣称歌单已保存。
 
-8. AudioFocusOwner.previewActive 是死代码，试听节拍音色不申请音频焦点
-   位置：audio/AudioFocusOwner.kt:15、ui/AppViewModel.kt:126-130
-   previewActive 声明后从未被置 true；releaseIfIdle() 的判断形同虚设。
-   previewTone() 直接起 NativeMetronome 播放 950ms，既不 acquire() 音频焦点也不
-   duck 音乐，若后台正在播放音乐会与试听声硬叠。
+6. 单个心率采样点被固定画在横坐标 0
+   严重程度：低
+   位置：ui/HistoryScreen.kt:115-123，尤其是第 121 行
+   多点路径按 elapsedMillis / end 计算横坐标，但 samples.size == 1 的圆点分支把 x
+   写死为 0f。非零时间的唯一采样点因此会显示在 0:00，而不是它实际对应的位置。
+   建议：单点与路径共用同一个横坐标计算结果，并补充 0 时间和非零时间两种单点测试。
 
 ================================================================
-三、验证情况
+三、本次新增链路的核对结果
 ================================================================
-- ./gradlew :app:compileDebugKotlin :app:testDebugUnitTest → BUILD SUCCESSFUL，
-  7 个测试类（WorkoutMachine / DistanceTracker / BpmEstimator / BeatSynth /
-  HeartRatePacket / WorkoutMetrics / RepositoryIntegration / NavigationUi）全部通过。
-- 上述 1、2、3、5、6、8 属于现有测试未覆盖的运行时行为；4 依赖异常数据场景。
-- 资源引用核对：manifest 中 @drawable/app_icon 与 @drawable/ic_launcher 均存在；
-  代码使用的语音 id 中仅 hr_warning 缺文件（见问题 1）。
+
+- CadenceCollector 的主体窗口、异常间隔、暂停和冷却排除逻辑已核对，未发现新的确定性
+  错误。
+- TempoRecommendations 的最近五次有效记录、按有效时间加权、20 分钟门槛、平滑调整和
+  排除规则已核对，未发现新的确定性错误。
+- Room version 3 schema、MIGRATION_1_2、MIGRATION_2_3 和 RunningApplication 的迁移注册
+  相互一致。
+- SessionCheckpoint、DataTransfer 和 LegacyImport 均已包含 cadenceJson；新增步频数据的
+  检查点及备份往返路径完整。
+- maxBpm=60 时 warmupBpm=50 是现有 WorkoutMachineTest 明确接受的曲线平移行为，未列为
+  Bug。
+
+================================================================
+四、验证边界
+================================================================
+
+本轮应用户要求进行只读复审，没有运行编译、单元测试、UI 测试或真机测试，以避免生成
+或刷新构建产物。之前版本的 91 项测试结果不适用于当前代码，当前版本是否可编译及以上
+运行时问题仍需在后续获得许可后验证。

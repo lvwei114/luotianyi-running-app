@@ -34,7 +34,7 @@ class MusicRepository(private val context:Context,private val db:AppDatabase) {
         uris.forEachIndexed {i,uri->
             var name="文件 ${i+1}";val temporary=File(directory,"${UUID.randomUUID()}.part")
             try {
-                context.contentResolver.query(uri,arrayOf(OpenableColumns.DISPLAY_NAME),null,null,null)?.use {cursor->if(cursor.moveToFirst())name=cursor.getString(0)}
+                if(uri.scheme=="file")name=File(requireNotNull(uri.path)).name.substringAfter("-",File(requireNotNull(uri.path)).name) else context.contentResolver.query(uri,arrayOf(OpenableColumns.DISPLAY_NAME),null,null,null)?.use {cursor->if(cursor.moveToFirst())name=cursor.getString(0)}
                 val digest=MessageDigest.getInstance("SHA-256")
                 context.contentResolver.openInputStream(uri)?.use {input->temporary.outputStream().use {output->
                     val bytes=ByteArray(64*1024);var read=input.read(bytes)
@@ -47,7 +47,7 @@ class MusicRepository(private val context:Context,private val db:AppDatabase) {
                 val file=File(directory,id)
                 val exists=db.music().songs().firstOrNull {it.id==id}
                 if(file.exists())temporary.delete() else check(temporary.renameTo(file)) {"音频保存失败"}
-                val song=exists?.copy(removedFromQueue=false) ?: SongEntity(id,metadata.first,metadata.second,file.absolutePath,metadata.third,lookup(name,metadata.third) ?: lookup(metadata.first,metadata.third))
+                val song=exists?.copy(removedFromQueue=false) ?: SongEntity(id,metadata.first,metadata.second,file.absolutePath,metadata.third,null)
                 try {db.music().upsertSong(song)} catch(e:Exception) {if(exists==null)file.delete();throw e}
                 result.add(song)
             } catch(e:kotlinx.coroutines.CancellationException) {throw e}
@@ -56,6 +56,7 @@ class MusicRepository(private val context:Context,private val db:AppDatabase) {
             progress(ImportProgress(true,i+1,uris.size,result.size,failures.toList()))
         };result.distinctBy {it.id}
     }
+    suspend fun importZip(uri:Uri,progress:(ImportProgress)->Unit)=extractMusicZip(context,uri,::import,progress)
     suspend fun playlist(id:String)=db.music().playlistSongs(id)
     suspend fun savePlaylist(name:String,songs:List<SongEntity>,target:String?=null):String {
         require(name.isNotBlank() || target!=null)

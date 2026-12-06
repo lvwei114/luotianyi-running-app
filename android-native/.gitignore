@@ -12,6 +12,12 @@ local.properties
 *.log
 intro-v1.0.0/
 
+# Local design drafts, raw audio inputs and distribution artifacts.
+/design/
+/q/
+/releases/
+__pycache__/
+
 # Parent repository ignores data folders; these are application source.
 !app/src/main/java/com/luotianyi/running/nativeapp/data/
 !app/src/main/java/com/luotianyi/running/nativeapp/data/**

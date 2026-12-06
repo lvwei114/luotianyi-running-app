@@ -1,0 +1,27 @@
+{
+  "tests": 9,
+  "failures": 0,
+  "errors": 0,
+  "skipped": 0,
+  "suites": 2,
+  "classes": [
+    {
+      "name": "com.luotianyi.running.nativeapp.ui.CompleteUiSnapshotTest",
+      "tests": 3,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "name": "com.luotianyi.running.nativeapp.ui.ReportedUiBugsTest",
+      "tests": 6,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    }
+  ],
+  "lintErrors": 0,
+  "lintWarnings": 19,
+  "temporarySnapshotSourcePresent": false,
+  "apkLastWriteTime": "2026-11-09 23:06:54"
+}

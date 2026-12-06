@@ -8,8 +8,11 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.*
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.ui.draw.blur
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.DirectionsRun
@@ -36,14 +39,19 @@ import kotlinx.coroutines.withContext
 import android.graphics.BitmapFactory
 import java.io.File
 
-enum class AppTab(val label:String) { HOME("首页"),RUN("记录"),MUSIC("音乐"),SETTINGS("设置") }
-@Composable fun localPicture(path:String):ImageBitmap? {
+enum class AppTab(val label:String) { HOME("首页"),CHECKIN("打卡"),MUSIC("音乐"),RUN("记录"),SETTINGS("设置") }
+@Composable fun localPicture(path:String,softwareBlur:Int=0):ImageBitmap? {
     val context=LocalContext.current
-    val bitmap by produceState<ImageBitmap?>(null,path) {value=withContext(Dispatchers.IO) {
+    val bitmap by produceState<ImageBitmap?>(null,path,softwareBlur) {value=withContext(Dispatchers.IO) {
         runCatching {
             val options=BitmapFactory.Options().apply {inSampleSize=2}
-            if(path.startsWith("asset:"))context.assets.open(path.removePrefix("asset:")).use {BitmapFactory.decodeStream(it,null,options)?.asImageBitmap()}
-            else if(path.isNotEmpty())BitmapFactory.decodeFile(path,options)?.asImageBitmap() else null
+            val decoded=if(path.startsWith("asset:"))context.assets.open(path.removePrefix("asset:")).use {BitmapFactory.decodeStream(it,null,options)}
+            else if(path.isNotEmpty())BitmapFactory.decodeFile(path,options) else null
+            if(decoded!=null && softwareBlur>0) {
+                val blurred=frostedBitmap(decoded,softwareBlur)
+                if(decoded!==blurred)decoded.recycle()
+                blurred.asImageBitmap()
+            } else decoded?.asImageBitmap()
         }.getOrNull()
     }}
     return bitmap
@@ -70,6 +78,7 @@ enum class AppTab(val label:String) { HOME("首页"),RUN("记录"),MUSIC("音乐
         trainingPermissions.launch(permissions.toTypedArray())
     }
     fun scan() {blePermissions.launch(if(Build.VERSION.SDK_INT>=31)arrayOf(Manifest.permission.BLUETOOTH_SCAN,Manifest.permission.BLUETOOTH_CONNECT) else arrayOf(Manifest.permission.ACCESS_FINE_LOCATION))}
+    LaunchedEffect(vm) {vm.refreshCompanion()}
     LaunchedEffect(vm) {vm.messages.collect {snackbar.showSnackbar(it)}}
     // Open only after the service accepts a new session. Minimizing survives rotation.
     LaunchedEffect(active,state.run.sessionId) {
@@ -79,29 +88,28 @@ enum class AppTab(val label:String) { HOME("首页"),RUN("记录"),MUSIC("音乐
     LaunchedEffect(state.run.completed?.id) {if(state.run.completed!=null) {summary=true;workout=false;tabName=AppTab.RUN.name}}
     BackHandler(workout || tab!=AppTab.HOME) {if(workout)workout=false else tabName=AppTab.HOME.name}
     val background=state.backgrounds.find {it.id==state.settings.background}?.path.orEmpty()
-    val image=localPicture(background)
+    val image=localPicture(background,state.settings.glassBlur)
     Box(Modifier.fillMaxSize()) {
         if(image!=null)Image(image,null,Modifier.fillMaxSize(),contentScale=ContentScale.Crop)
-        Box(Modifier.fillMaxSize().background(Color(0xFF10111A).copy(alpha=if(image==null)1f else .82f)))
-        RunningAtmosphere(state.settings.displayTier,state.run.training.phase==RunPhase.RUNNING)
+        Box(Modifier.fillMaxSize().background(AppBackground.copy(alpha=if(image==null)1f else state.settings.glassVeil/100f)))
+        // Shared imported wallpaper and a light frosted veil keep all pages cohesive.
         Scaffold(containerColor=Color.Transparent,contentColor=MaterialTheme.colorScheme.onBackground,snackbarHost={SnackbarHost(snackbar)},bottomBar={
-            if(!workout)NavigationBar(containerColor=AppSurface.copy(alpha=.96f)) {AppTab.entries.forEach {entry->
-                val icon=when(entry) {AppTab.HOME->Icons.Outlined.Home;AppTab.RUN->Icons.AutoMirrored.Outlined.DirectionsRun;AppTab.MUSIC->Icons.Outlined.LibraryMusic;AppTab.SETTINGS->Icons.Outlined.Settings}
-                NavigationBarItem(selected=tab==entry,onClick={tabName=entry.name},icon={Icon(icon,null)},label={Text(entry.label)})
-            }}
+            if(!workout)Surface(Modifier.navigationBarsPadding().padding(horizontal=16.dp,vertical=8.dp),shape=RoundedCornerShape(30.dp),color=AppSurface.copy(alpha=.85f),border=BorderStroke(1.dp,Color.White.copy(alpha=.85f))) {
+              NavigationBar(containerColor=Color.Transparent,tonalElevation=0.dp,windowInsets=WindowInsets(0,0,0,0),modifier=Modifier.height(66.dp)) {AppTab.entries.forEach {entry->
+                val icon=when(entry) {AppTab.HOME->Icons.Outlined.Home;AppTab.CHECKIN->Icons.Outlined.CalendarMonth;AppTab.RUN->Icons.AutoMirrored.Outlined.DirectionsRun;AppTab.MUSIC->Icons.Outlined.LibraryMusic;AppTab.SETTINGS->Icons.Outlined.Settings}
+                NavigationBarItem(colors=NavigationBarItemDefaults.colors(indicatorColor=LuoBlue.copy(alpha=.23f),selectedIconColor=RunOrange,selectedTextColor=RunOrange,unselectedIconColor=MaterialTheme.colorScheme.onSurfaceVariant),selected=tab==entry,onClick={tabName=entry.name},icon={Icon(icon,null)},label={Text(entry.label)})
+            }}}
         }) {padding->Box(Modifier.fillMaxSize().padding(padding)) {
             val screen=if(workout)"WORKOUT" else tabName
             AnimatedContent(targetState=screen,transitionSpec={
                 val ms=if(state.settings.displayTier==com.luotianyi.running.nativeapp.data.DisplayTier.LOW)0 else 220
                 fadeIn(tween(ms)) togetherWith fadeOut(tween(ms))
             },label="page") {target->holder.SaveableStateProvider(target) {
-                if(target=="WORKOUT")Column(Modifier.fillMaxSize()) {
-                    if(state.subtitle.isNotBlank())Box(Modifier.fillMaxWidth().padding(vertical=8.dp),contentAlignment=Alignment.TopCenter) {
-                        TianyiToast(state.subtitle,state.settings.displayTier)
-                    }
-                    Box(Modifier.weight(1f)) {RunScreen(state,vm,::start,{workout=false})}
+                if(target=="WORKOUT") {
+                    CloudRun(state,vm,{workout=false})
                 } else when(AppTab.valueOf(target)) {
-                    AppTab.HOME->HomeScreen(state,vm,::start,{workout=true})
+                    AppTab.HOME->CloudHome(state,vm,::start,{workout=true},{tabName=AppTab.SETTINGS.name})
+                    AppTab.CHECKIN->CheckinScreen(state,vm)
                     AppTab.RUN->HistoryScreen(state,vm,{workout=true})
                     AppTab.MUSIC->MusicScreen(state,vm)
                     AppTab.SETTINGS->SettingsScreen(state,vm,::scan,{context.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))})

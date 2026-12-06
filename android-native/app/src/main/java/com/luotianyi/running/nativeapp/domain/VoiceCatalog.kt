@@ -2,7 +2,7 @@ package com.luotianyi.running.nativeapp.domain
 
 import com.luotianyi.running.nativeapp.domain.VoiceCategory.*
 
-/** Canonical captions shared by automatic speech, previews and TTS fallback. */
+/** Canonical captions shared by automatic speech and TTS fallback. */
 object VoiceCatalog {
     val all = listOf(
         VoiceLine("zhunbei", "准备好啦～三、二、一，跟天依一起出发吧！", OPENING),
@@ -64,6 +64,27 @@ object VoiceCatalog {
         VoiceLine("chat_casual_b", "路边有没有好看的风景呀？要慢慢跑，多欣赏一会儿呀！", CHAT_CASUAL),
         VoiceLine("chat_casual_c", "听着喜欢的歌跑步，一定要忘记烦恼啊！", CHAT_CASUAL),
         VoiceLine("chat_casual_d", "能坚持到现在，你真的超厉害的！", CHAT_CASUAL),
+        // User-generated recordings: captions preserve source filenames exactly.
+        VoiceLine("q_cheer_01", "把杂乱的心事都抛在身后吧，只管感受每一步的轻松自在。", CHEER),
+        VoiceLine("q_cheer_02", "踩着落地的每一下声响，把心情也跟着晃得轻盈起来吧。", CHEER),
+        VoiceLine("q_cheer_03", "觉得累了就把步子放小一点，无论怎样调节，天依都在这里。", CHEER),
+        VoiceLine("q_cheer_04", "路上有天依的声音陪着你，这段路途就不会觉得冷清啦。", CHEER),
+        VoiceLine("q_cheer_05", "哪怕只是平常的迈步，认真对待的你也是闪闪发光的哦。", CHEER),
+        VoiceLine("q_cheer_06", "跑完之后要是能吃上一碗热气腾腾的小笼包，该多幸福呀。", CHEER),
+        VoiceLine("q_cheer_07", "如果想放慢步调也没关系，按你舒服的方式跑，都很棒。", CHEER),
+        VoiceLine("q_cheer_08", "一步一步往前迈进，天依会一直在这里为你加油打气的。", CHEER),
+        VoiceLine("q_cheer_09", "只要还在向前迈步就好，天依在身边陪着你，慢慢跑。", CHEER),
+        VoiceLine("q_opening_01", "迈出第一步就好啦，放轻松，天依会一直跟在你的身边哦。", OPENING),
+        VoiceLine("q_opening_02", "跑步已经开始记录了，不用着急，按你最习惯的方式慢慢来。", OPENING),
+        VoiceLine("q_warmup_01", "我们先从轻柔的热身开始，让整个人放松下来，顺顺当当地起步。", WARMUP),
+        VoiceLine("q_warmup_02", "现在是热身时间哦，先轻缓地活动开，给身体一点适应的时间吧。", WARMUP),
+        VoiceLine("q_main_01", "主训练开始啦，按着你习惯的步子来，天依会一直陪着你的。", MAIN),
+        VoiceLine("q_halfway_01", "不知不觉已经跑完一半啦，继续保持现在的节奏吧。", HALFWAY),
+        VoiceLine("q_near_goal_01", "距离今天的目标已经很近啦，保持节奏，天依和你一起跑向终点呀。", NEAR_GOAL),
+        VoiceLine("q_pause_01", "跑步暂停啦，停下来多歇一会儿，想休息多久天依都会陪着你。", PAUSE),
+        VoiceLine("q_resume_01", "休息好了吗？那我们就继续出发，天依随时都在这里哦。", RESUME),
+        VoiceLine("q_finish_01", "本次跑步顺利完成啦！辛苦了，停下来好好休息一下吧。", FINISH),
+        VoiceLine("q_saved_01", "今天的记录已经妥善保存好啦，谢谢你今天愿意和天依一起跑", SAVED),
     )
     private val byId = all.associateBy { it.id }
     fun find(id: String) = byId[id]
@@ -73,7 +94,7 @@ object VoiceCatalog {
     fun priority(category: VoiceCategory) = when (category) {
         OPENING, PAUSE, RESUME, FINISH, SKIP_COOLDOWN -> VoicePriority.CONTROL
         HR_LOW, HR_MEDIUM, HR_HIGH -> VoicePriority.SAFETY
-        WARMUP, BURN, SPRINT, COOLDOWN -> VoicePriority.STAGE
+        WARMUP, MAIN, BURN, SPRINT, COOLDOWN -> VoicePriority.STAGE
         CHEER, CHAT_START, CHAT_MID, CHAT_END, CHAT_CASUAL -> VoicePriority.COMPANION
         else -> VoicePriority.REMINDER
     }
